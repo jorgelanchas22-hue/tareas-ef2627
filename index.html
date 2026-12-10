@@ -18,6 +18,12 @@
     <a class="prof" href="profesor/login.html?v=20260907">🔒 ZONA PROFESOR →</a>
   </div>
 
+  <section class="identity" aria-labelledby="aviso-entregas">
+    <h2 id="aviso-entregas">Último plazo para las tareas pendientes</h2>
+    <p>Si tienes alguna tarea de Educación Física pendiente de la primera evaluación, entrégala en esta app hasta el <strong>viernes 11 de diciembre de 2026 a las 23:59</strong> (hora peninsular).</p>
+    <p>Este aviso se aplica a todos los grupos de 2.º y 4.º de ESO. La nota máxima de cada tarea entregada en este último plazo será de <strong>5 sobre 10</strong>.</p>
+  </section>
+
   <section class="identity">
     <h2>Acceso del alumno</h2><p><button id="googleStudent" class="btn" type="button">Entrar con Google</button> <button id="studentSignOut" type="button" hidden>Cerrar sesión</button></p><p id="studentAccount" role="status">Inicia sesión con Google. El profesor verá la cuenta utilizada junto al nombre seleccionado.</p>
     <p>Selecciona curso, grupo y nombre. El sistema solo permitirá abrir las tareas de la evaluación que corresponda por fecha.</p>
@@ -46,7 +52,7 @@ const firebaseConfig={apiKey:'AIzaSyCsPi1YtKxDyeVKTvx2y2z_b48qluqpJAU',authDomai
 firebase.initializeApp(firebaseConfig);const db=firebase.database();
 const IDKEY='ef_student_identity_2026_2027';
 const WINDOWS={
-  1:{start:'2026-09-15',end:'2026-12-09',label:'15 sep 2026 – 9 dic 2026'},
+  1:{start:'2026-09-15',end:'2026-12-11',label:'15 sep 2026 – 11 dic 2026'},
   2:{start:'2026-12-15',end:'2027-03-03',label:'15 dic 2026 – 3 mar 2027'},
   3:{start:'2027-03-15',end:'2027-06-01',label:'15 mar 2027 – 1 jun 2027'}
 };
