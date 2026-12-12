@@ -110,7 +110,7 @@
     return [].slice.call(D.querySelectorAll('button')).filter(function (b) {
       var t = (b.textContent || '').trim();
       if (/entreg|enviar|final|imprimir|pdf|valoraci|corregir/i.test(t)) return false;
-      return /^save[A-Z]/.test(b.id || '') || b.id === 'save';
+      return /^save[A-Z]/.test(b.id || '') || b.id === 'save' || /^savePart\(/.test(b.getAttribute('onclick') || '');
     });
   }
   function finalButtons() {
