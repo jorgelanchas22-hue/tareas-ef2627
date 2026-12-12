@@ -71,6 +71,8 @@
     let win, d;
     try { win = frameEl.contentWindow; d = frameEl.contentDocument; } catch (e) { return; }
     if (!d || !d.body || d.__efGuard) return;
+    // Las tareas en «modo continuo» (continuo-ef.js / continuo-pila.js) ya guardan al momento y tienen su propia barra
+    if (win.__efContinuo || win.__efStack || d.documentElement.getAttribute('data-ef-continuo')) return;
     const st = d.__efGuard = { win, d, key: draftKey(win), dirty: false, ready: false, inFlight: 0, pendingWrites: 0, lastInput: 0, lastOk: 0, saving: false, error: null };
     frames.add(st);
 
