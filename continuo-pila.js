@@ -74,18 +74,36 @@
       pg.querySelector('span').textContent = 'Partes ' + partes + '/' + kids.length + ' · Hecho ' + pct + '%';
       pg.querySelector('.fi').style.width = pct + '%';
     }
+    var slug = function (x) { return String(x || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-'); };
     W.__efStack = {
+      id: slug(decodeURIComponent(location.pathname).replace(/^.*tareas-ef2627\//, '').replace(/index\.html$/, '').replace(/\.html$/, '')).replace(/^-|-$/g, ''),
+      leader: function (win) { return !!kids[0] && kids[0].f.contentWindow === win; },
       report: function (win, s, st, pr) { kids.forEach(function (k) { if (k.f.contentWindow === win) { k.s = s; k.st = st; k.pr = pr; } }); render(); }
     };
-    btn.onclick = function () {
+    btn.onclick = function send() {
+      var tool = null, sinNombre = false;
+      kids.forEach(function (k) { try { var cw = k.f.contentWindow; if (!cw.__efSend) return; tool = tool || cw; var w = cw.__efWho(); if (!w.group || !w.name) sinNombre = true; } catch (e) {} });
+      if (!tool) { alert('La página aún no ha terminado de cargar. Espera unos segundos y vuelve a pulsar Enviar.'); return; }
+      if (sinNombre) { alert('Antes de enviar, elige tu grupo y tu nombre arriba del todo (en el paso 1).'); W.scrollTo({ top: 0, behavior: 'smooth' }); return; }
       var n = 0; kids.forEach(function (k) { try { n += k.f.contentWindow.__efEmpty ? k.f.contentWindow.__efEmpty() : 0; } catch (e) {} });
       if (n && !confirm('Te quedan ' + n + ' respuesta(s) sin escribir. Lo que llevas ya está guardado.\n\n¿Quieres ENVIAR la tarea así al profesor?')) return;
-      btn.disabled = true;
-      var chain = Promise.resolve();
+      btn.disabled = true; btn.textContent = '⏳ Enviando…';
+      var results = [], chain = Promise.resolve();
       kids.forEach(function (k) {
-        chain = chain.then(function () { try { return k.f.contentWindow.__efSend ? k.f.contentWindow.__efSend() : null; } catch (e) { return null; } });
+        chain = chain.then(function () {
+          try { return k.f.contentWindow.__efSend ? k.f.contentWindow.__efSend({ noReceipt: true, quiet: true, titulo: k.f.title }) : { ok: false, err: 'una parte no ha cargado' }; }
+          catch (e) { return { ok: false, err: 'una parte no ha cargado' }; }
+        }).then(function (r) { results.push(r || { ok: false, err: 'una parte no ha respondido' }); });
       });
-      chain.finally(function () { btn.disabled = false; render(); });
+      chain.then(function () {
+        var bad = results.filter(function (r) { return !r.ok; })[0];
+        if (bad) throw new Error(bad.err);
+        return tool.__efReceipt(cfg.titulo, results.map(function (r) { return r.parte; })).then(function (c) {
+          tool.__efModal(D, 'ok', { who: c.who, titulo: cfg.titulo, hora: c.hora, codigo: c.codigo, partes: results.map(function (r) { return r.parte; }) });
+        });
+      }).catch(function (e) {
+        tool.__efModal(D, 'fail', { err: (e && e.message) || String(e), retry: send });
+      }).finally(function () { btn.disabled = false; render(); });
     };
     W.addEventListener('beforeunload', function () { kids.forEach(function (k) { try { k.f.contentWindow.__efFlush && k.f.contentWindow.__efFlush(); } catch (e) {} }); });
     render();
