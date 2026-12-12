@@ -183,7 +183,7 @@
         var o = R[m];
         R[m] = function () {
           var path = ''; try { path = this.toString(); } catch (e) {}
-          var tracked = !/presencia_ef|actividad_ef|chat/i.test(path);
+          var tracked = !/presencia_ef|actividad_ef|chat|registro_ef|justificantes_ef/i.test(path);
           if (tracked) { st.saving++; render(); }
           var p = o.apply(this, arguments);
           if (tracked) Promise.resolve(p).then(function () {
@@ -257,6 +257,7 @@
     // 2) Borrador completo en el servidor
     var r = draftRef();
     if (!r) { render(); return Promise.resolve(); }
+    logWrite();
     return r.set({ grupo: w.group, nombre: w.name, tarea: taskKey(), datos: snapshot(), actualizado: Date.now() }).catch(function () {}).then(render);
   }
   W.__efFlush = flush;
@@ -307,18 +308,143 @@
     }, 2200);
   }
 
-  /* ---------- ENVIAR ---------- */
-  function sendAll() {
-    var w = who();
-    if (!w.group || !w.name) { alert('Antes de enviar, elige tu grupo y tu nombre arriba del todo.'); var g = gEl(); if (g) g.scrollIntoView({ behavior: 'smooth', block: 'center' }); return Promise.resolve(false); }
-    st.dirty = true;
-    return flush().then(function () {
-      var fb = finalButtons()[0];
-      if (!fb) return true;
-      fb.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      fb.click();
-      return new Promise(function (res) { setTimeout(function () { res(true); }, 2500); });
+
+  /* ---------- REGISTRO para el profesor + bloqueo de pegar ----------
+     registro_ef/AÑO/tarea/grupo_nombre: primera y última visita, última vez que escribió,
+     salidas de la página (cuántas y segundos fuera), intentos de pegar y bloques grandes de texto. */
+  var LOGID = (function () { try { if (EMBED && W.parent.__efStack.id) return W.parent.__efStack.id; } catch (e) {} return taskKey(); })();
+  function leader() { if (!EMBED) return true; try { return W.parent.__efStack.leader(W); } catch (e) { return true; } }
+  function stuKey() { var w = who(); return slug(w.group) + '_' + slug(w.name); }
+  function TS() { try { return W.firebase.database.ServerValue.TIMESTAMP; } catch (e) { return Date.now(); } }
+  function regRef() { var w = who(), d = db(); if (!d || !w.group || !w.name) return null; return d.ref('registro_ef/' + ANIO + '/' + LOGID + '/' + stuKey()); }
+  var pend = {}, visitFor = '', lastWriteLog = 0;
+  function bump(field, n) {
+    n = n || 1; var r = regRef();
+    if (!r) { pend[field] = (pend[field] || 0) + n; return; }
+    r.child(field).transaction(function (v) { return (v || 0) + n; });
+  }
+  function visit() {
+    var w = who(), r = regRef(); if (!r) return;
+    var id = w.group + '|' + w.name; if (visitFor === id) return; visitFor = id;
+    r.update({ grupo: w.group, nombre: w.name, tarea: LOGID, ultimaVisita: TS() });
+    r.child('primeraVisita').transaction(function (v) { return v || Date.now(); });
+    Object.keys(pend).forEach(function (k) { var n = pend[k]; delete pend[k]; bump(k, n); });
+  }
+  function logWrite() {
+    if (Date.now() - lastWriteLog < 20000) return;
+    var r = regRef(); if (!r) return; lastWriteLog = Date.now(); r.update({ ultimaEscritura: TS() });
+  }
+  // Salidas de la página (otra pestaña, otra app, minimizar). Solo cuenta una de las partes para no repetir.
+  var hiddenAt = 0;
+  D.addEventListener('visibilitychange', function () {
+    if (!leader()) return;
+    if (D.visibilityState === 'hidden') { hiddenAt = Date.now(); return; }
+    if (!hiddenAt) return;
+    var secs = Math.round((Date.now() - hiddenAt) / 1000); hiddenAt = 0;
+    if (secs < 2) return;
+    bump('salidas'); bump('fueraSeg', secs);
+    var r = regRef(); if (r) r.update({ ultimaSalida: { vuelta: TS(), segundos: secs } });
+  });
+  // No se puede pegar ni arrastrar texto en las respuestas
+  function toast(msg) {
+    var t = D.getElementById('efToast');
+    if (!t) { t = D.createElement('div'); t.id = 'efToast'; t.style.cssText = 'position:fixed;left:50%;top:16px;transform:translateX(-50%);z-index:100000;background:#a11;color:#fff;font:800 15px Arial,sans-serif;padding:14px 18px;max-width:92vw;box-shadow:0 6px 20px rgba(0,0,0,.3);text-align:center'; D.body.appendChild(t); }
+    t.textContent = msg; t.style.display = 'block'; clearTimeout(t.__h); t.__h = setTimeout(function () { t.style.display = 'none'; }, 3500);
+  }
+  function answerTarget(t) { return t && t.matches && t.matches('textarea,input[type=text],input:not([type])') && !IGNORE.test(t.id || '') && !t.closest('#viewProfe') && !t.closest('.roleBar'); }
+  function noPaste(e) {
+    if (!answerTarget(e.target)) return;
+    e.preventDefault(); bump('pegados');
+    toast('✋ En esta tarea no se puede pegar texto. Escribe la respuesta con tus propias palabras.');
+  }
+  D.addEventListener('paste', noPaste, true);
+  D.addEventListener('drop', noPaste, true);
+  D.addEventListener('beforeinput', function (e) { if (/^insertFrom(Paste|Drop|PasteAsQuotation)$/.test(e.inputType || '')) noPaste(e); }, true);
+  // Bloques grandes de texto de golpe (p. ej. teclados que pegan desde el portapapeles)
+  var lens = new WeakMap();
+  D.addEventListener('focusin', function (e) { if (answerTarget(e.target)) lens.set(e.target, String(e.target.value || '').length); }, true);
+  D.addEventListener('input', function (e) {
+    if (!e.isTrusted || !answerTarget(e.target)) return;
+    var now = String(e.target.value || '').length, before = lens.has(e.target) ? lens.get(e.target) : now;
+    if (now - before >= 120) bump('bloquesGrandes');
+    lens.set(e.target, now);
+  }, true);
+
+  /* ---------- JUSTIFICANTE y aviso de fallo ---------- */
+  function withTimeout(p, ms) { return Promise.race([p, new Promise(function (_, rej) { setTimeout(function () { rej(new Error('el servidor no responde (¿hay internet?)')); }, ms); })]); }
+  function newCode() { var a = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789', c = ''; for (var i = 0; i < 5; i++) c += a[Math.floor(Math.random() * a.length)]; return 'EF-' + c; }
+  function receipt(titulo, partes) {
+    var d = db(), w = who();
+    if (!d || !w.group || !w.name) return Promise.reject(new Error('no se ha podido conectar con el servidor'));
+    var codigo = newCode(), hora = Date.now();
+    var data = { grupo: w.group, nombre: w.name, tarea: LOGID, titulo: titulo, codigo: codigo, enviado: TS(), horaDispositivo: hora, partes: partes };
+    return withTimeout(d.ref('justificantes_ef/' + ANIO + '/' + LOGID + '/' + stuKey() + '/' + codigo).set(data), 15000).then(function () {
+      var r = regRef(); if (r) r.update({ enviado: TS(), codigo: codigo });
+      return { codigo: codigo, hora: hora, who: w };
     });
+  }
+  function esc(x) { return String(x == null ? '' : x).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+  function modal(doc, kind, o) {
+    var old = doc.getElementById('efModal'); if (old) old.remove();
+    var m = doc.createElement('div'); m.id = 'efModal';
+    m.style.cssText = 'position:fixed;inset:0;z-index:100001;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:14px;font-family:Arial,sans-serif';
+    var html;
+    if (kind === 'ok') {
+      var partes = (o.partes || []).length > 1 ? '<div style="margin:12px 0 0;font-size:14px">' + o.partes.map(function (p) {
+        return '<div>' + (p.completa ? '✓ ' : '⚠ ') + esc(p.titulo) + (p.completa ? '' : ' · <b style="color:#a16207">incompleta (' + p.hechas + ' de ' + p.total + ' respuestas)</b>') + '</div>';
+      }).join('') + '</div>' : '';
+      html = '<div style="background:#fff;max-width:520px;width:100%;border:5px solid #137a4a;padding:22px">' +
+        '<div style="font:800 26px Arial;color:#137a4a">✅ TAREA ENVIADA</div><div style="color:#374151;margin:4px 0 14px">El servidor ha confirmado que tu tarea ha llegado al profesor.</div>' +
+        '<table style="width:100%;border-collapse:collapse;font-size:15px">' +
+        '<tr><td style="padding:5px 0;color:#6b7280">Alumno/a</td><td style="font-weight:800">' + esc(o.who.name) + '</td></tr>' +
+        '<tr><td style="padding:5px 0;color:#6b7280">Grupo</td><td style="font-weight:800">' + esc(o.who.group) + '</td></tr>' +
+        '<tr><td style="padding:5px 0;color:#6b7280">Tarea</td><td style="font-weight:800">' + esc(o.titulo) + '</td></tr>' +
+        '<tr><td style="padding:5px 0;color:#6b7280">Fecha y hora</td><td style="font-weight:800">' + esc(new Date(o.hora).toLocaleString('es-ES')) + '</td></tr></table>' +
+        '<div style="margin:16px 0 6px;text-align:center;border:3px dashed #111;padding:12px"><div style="font-size:12px;color:#6b7280;text-transform:uppercase;font-weight:800">Código de entrega</div><div style="font:800 34px monospace;letter-spacing:3px">' + esc(o.codigo) + '</div></div>' +
+        partes +
+        '<div style="background:#fff7e6;border-left:4px solid #a16207;padding:10px;margin-top:12px;font-size:14px">📸 <b>Haz una captura de pantalla de este justificante.</b> Si hay cualquier duda con tu entrega, enséñaselo al profesor.</div>' +
+        '<button type="button" data-x style="margin-top:14px;width:100%;border:0;background:#137a4a;color:#fff;font:800 16px Arial;padding:13px;cursor:pointer">Cerrar</button></div>';
+    } else {
+      html = '<div style="background:#fff;max-width:520px;width:100%;border:5px solid #a11;padding:22px">' +
+        '<div style="font:800 26px Arial;color:#a11">❌ LA TAREA NO SE HA ENVIADO</div>' +
+        '<div style="margin:10px 0;font-size:15px">Motivo: <b>' + esc(o.err || 'error desconocido') + '</b></div>' +
+        '<div style="font-size:15px;line-height:1.5">Lo que has escrito <b>sigue guardado en este dispositivo</b>. Comprueba la conexión a internet y pulsa <b>Reintentar</b>.<br>Si sigue fallando, <b>no cierres la página</b> y avisa al profesor.</div>' +
+        '<div style="display:flex;gap:10px;margin-top:16px"><button type="button" data-r style="flex:1;border:0;background:#a11;color:#fff;font:800 16px Arial;padding:13px;cursor:pointer">🔄 Reintentar</button><button type="button" data-x style="border:2px solid #111;background:#fff;font:800 15px Arial;padding:11px 16px;cursor:pointer">Cerrar</button></div></div>';
+    }
+    m.innerHTML = html; doc.body.appendChild(m);
+    m.querySelector('[data-x]').onclick = function () { m.remove(); };
+    var r = m.querySelector('[data-r]'); if (r) r.onclick = function () { m.remove(); if (o.retry) o.retry(); };
+  }
+  W.__efReceipt = receipt; W.__efModal = modal; W.__efWho = who;
+
+  /* ---------- ENVIAR ---------- */
+  function sendAll(opts) {
+    opts = opts || {};
+    var w = who();
+    if (!w.group || !w.name) {
+      if (!opts.quiet) { alert('Antes de enviar, elige tu grupo y tu nombre arriba del todo.'); var g = gEl(); if (g) g.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
+      return Promise.resolve({ ok: false, err: 'falta elegir grupo y nombre' });
+    }
+    st.dirty = true; flush();
+    var r = draftRef();
+    var titulo = opts.titulo || (D.querySelector('h1') && D.querySelector('h1').textContent.trim()) || D.title;
+    var fail = function (e) {
+      var res = { ok: false, err: (e && e.message) || String(e || 'error') };
+      if (!opts.noReceipt) modal(D, 'fail', { err: res.err, retry: function () { sendAll(opts); } });
+      return res;
+    };
+    if (!r) return Promise.resolve(fail(new Error('no se ha podido conectar con el servidor')));
+    return withTimeout(r.set({ grupo: w.group, nombre: w.name, tarea: taskKey(), datos: snapshot(), actualizado: Date.now(), enviadoPorAlumno: Date.now() }), 15000).then(function () {
+      var fb = finalButtons()[0];
+      if (fb) { try { fb.scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch (e) {} fb.click(); }
+      return new Promise(function (res) { setTimeout(res, fb ? 2500 : 200); });
+    }).then(function () {
+      if (st.err) throw new Error('el servidor ha rechazado una parte (' + st.err + ')');
+      var p = progress();
+      var parte = { titulo: titulo, completa: !finalButtons().length ? (p.done >= p.total) : !!st.sent, hechas: p.done, total: p.total };
+      if (opts.noReceipt) return { ok: true, parte: parte };
+      return receipt(titulo, [parte]).then(function (c) { modal(D, 'ok', { who: c.who, titulo: titulo, hora: c.hora, codigo: c.codigo, partes: [parte] }); render(); return { ok: true, parte: parte, codigo: c.codigo }; });
+    }).catch(fail);
   }
   W.__efSend = sendAll;
   // Cuántas respuestas de escribir quedan vacías (para avisar antes de enviar)
@@ -366,7 +492,7 @@
     var g = gEl(), n = nEl();
     [g, n, $('manual')].forEach(function (el) { if (el) el.addEventListener('change', function () { setTimeout(function () { restore(); render(); }, 400); }); });
     watchSent();
-    setInterval(function () { markSteps(); render(); if (!who().name) return; restore(); }, 1500);
+    setInterval(function () { markSteps(); render(); if (!who().name) return; visit(); restore(); }, 1500);
     setInterval(flush, 5000);
     render();
   }
