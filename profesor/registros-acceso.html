@@ -31,21 +31,16 @@ async function load(){
  $('archive').innerHTML=Object.entries(data._archivados||{}).map(([k,v])=>'<p>'+esc(v.registro?.nombre||k)+' · '+esc(v.registro?.cuentaEmail||'Sin cuenta')+' <button data-restore="'+esc(k)+'">Restaurar '+esc(v.registro?.nombre||k)+'</button></p>').join('')||'<p>Ninguno.</p>';
  $('rows').querySelectorAll('[data-retire]').forEach(b=>b.onclick=()=>act(async()=>{
   const k=b.dataset.retire,r=await candidate(g,k),ref=db.ref('actividad_ef/2026-2027/'+g);
-  const expected=JSON.stringify(r);
-  const result=await ref.transaction(current=>{
-   if(!current||JSON.stringify(current[k])!==expected||current._archivados?.[k])return;
-   const next={...current,_archivados:{...(current._archivados||{}),[k]:{registro:r,retiradoEn:Date.now(),retiradoPor:teacher}}};delete next[k];return next;
-  },undefined,false);
-  if(!result.committed)throw Error('El acceso cambió. Actualiza y vuelve a comprobarlo.');
+  const current=(await ref.once('value')).val()||{};
+  if(JSON.stringify(current[k])!==JSON.stringify(r)||current._archivados?.[k])throw Error('El acceso cambió. Actualiza y vuelve a comprobarlo.');
+  await ref.update({[k]:null,['_archivados/'+k]:{registro:r,retiradoEn:Date.now(),retiradoPor:teacher}});
   await load();$('msg').textContent='Registro «'+r.nombre+'» retirado. Historial conservado; puedes restaurarlo abajo.';
  }));
  $('archive').querySelectorAll('[data-restore]').forEach(b=>b.onclick=()=>act(async()=>{
   const k=b.dataset.restore,ref=db.ref('actividad_ef/2026-2027/'+g);
-  const result=await ref.transaction(current=>{
-   if(!current?._archivados?.[k]?.registro||current[k])return;
-   current[k]=current._archivados[k].registro;delete current._archivados[k];return current;
-  },undefined,false);
-  if(!result.committed)throw Error('No se pudo restaurar: ya existe un acceso con ese nombre.');
+  const current=(await ref.once('value')).val()||{};
+  if(!current._archivados?.[k]?.registro||current[k])throw Error('No se pudo restaurar: ya existe un acceso con ese nombre.');
+  await ref.update({[k]:current._archivados[k].registro,['_archivados/'+k]:null});
   await load();$('msg').textContent='Registro restaurado.';
  }));
 }
