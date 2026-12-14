@@ -77,7 +77,7 @@ const TASKS=[
 ];
 let identity=null,verifiedStudent=null;
 const C=document.getElementById('course'),G=document.getElementById('group'),S=document.getElementById('student'),M=document.getElementById('manual'),STATUS=document.getElementById('idStatus');
-function state(ev){const w=WINDOWS[ev],n=new Date(),a=new Date(w.start+'T00:00:00+01:00'),b=new Date(w.end+'T23:59:59+01:00');if(n<a)return{cls:'future',txt:'Aún no abierta',canOpen:false};if(n>b)return ev===2?{cls:'closed',txt:'Fuera de plazo · −1 punto/día',canOpen:true}:{cls:'closed',txt:'Plazo cerrado',canOpen:false};return{cls:'open',txt:'● Evaluación activa',canOpen:true}}
+function state(ev){const w=WINDOWS[ev],n=new Date(),a=new Date(w.start+'T00:00:00'+(ev===2?'+01:00':'')),b=new Date(w.end+'T23:59:59'+(ev===2?'+01:00':''));if(n<a)return{cls:'future',txt:'Aún no abierta',canOpen:false};if(n>b)return ev===2?{cls:'closed',txt:'Fuera de plazo · −1 punto/día',canOpen:true}:{cls:'closed',txt:'Plazo cerrado',canOpen:false};return{cls:'open',txt:'● Evaluación activa',canOpen:true}}
 function activeEvaluation(){for(const ev of [1,2,3])if(state(ev).canOpen)return ev;return null}
 function groupsFor(c){return c==='2'?['2A','2B','2C']:c==='4'?['4A','4B','4C']:[]}
 function resetNames(){S.disabled=true;S.innerHTML='<option value="">Selecciona primero el grupo</option>';M.style.display='none';M.value=''}
