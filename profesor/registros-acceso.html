@@ -51,6 +51,6 @@ async function load(){
 }
 async function act(fn){if(busy)return;busy=true;try{authorized();await fn()}catch(e){$('msg').textContent='No se ha completado: '+e.message}finally{busy=false}}
 $('reload').onclick=()=>act(load);$('group').onchange=()=>act(load);
-$('login').onclick=()=>act(async()=>{await firebase.auth().signInWithPopup(new firebase.auth.GoogleAuthProvider());authorized();await load()});
+$('login').onclick=async()=>{try{await firebase.auth().signInWithPopup(new firebase.auth.GoogleAuthProvider());authorized();await act(load)}catch(e){$('msg').textContent=e.message}};
 firebase.auth().onAuthStateChanged(u=>{if(u?.email?.toLowerCase()===teacher){$('login').hidden=true;act(load)}else $('msg').textContent='Acceso exclusivo del profesor.'});
 </script></html>
