@@ -19,7 +19,11 @@
   </div>
 
   <section class="identity" aria-labelledby="aviso-entregas">
-    <h2 id="aviso-entregas">Último plazo para las tareas pendientes</h2>
+    <h2 id="aviso-entregas">Segunda evaluación: ya puedes empezar</h2>
+    <p>Las tareas de 2.º y 4.º de ESO están abiertas desde hoy. El plazo de entrega termina el <strong>1 de marzo de 2027 a las 23:59 (hora peninsular)</strong>. Desde el 2 de marzo, cada día de retraso descontará <strong>1 punto</strong> de la nota de la tarea.</p>
+    <p>Las actividades se presentan en una sola página, sin pestañas. Al terminar, pulsa <strong>Enviar tarea</strong> y conserva una captura del justificante de entrega.</p>
+    <p>Los <a href="https://jorgelanchas22-hue.github.io/retos-ef/">Retos EF</a> continúan para la segunda evaluación. Además, habrá un trabajo por grupo sobre las Olimpiadas; las instrucciones se explicarán en clase.</p>
+    <h3>Último plazo de la primera evaluación</h3>
     <p>Si tienes alguna tarea de Educación Física pendiente de la primera evaluación, entrégala en esta app hasta el <strong>lunes 14 de diciembre de 2026 a las 23:59</strong> (hora peninsular).</p>
     <p>Este aviso se aplica a todos los grupos de 2.º y 4.º de ESO. La nota máxima de cada tarea entregada en este último plazo será de <strong>5 sobre 10</strong>.</p>
   </section>
@@ -53,7 +57,7 @@ firebase.initializeApp(firebaseConfig);const db=firebase.database();
 const IDKEY='ef_student_identity_2026_2027';
 const WINDOWS={
   1:{start:'2026-09-15',end:'2026-12-14',label:'15 sep 2026 – 14 dic 2026'},
-  2:{start:'2026-12-15',end:'2027-03-03',label:'15 dic 2026 – 3 mar 2027'},
+  2:{start:'2026-12-14',end:'2027-03-01',label:'14 dic 2026 – 1 mar 2027 · Después: −1 punto por día de retraso'},
   3:{start:'2027-03-15',end:'2027-06-01',label:'15 mar 2027 – 1 jun 2027'}
 };
 const TASKS=[
@@ -73,7 +77,7 @@ const TASKS=[
 ];
 let identity=null,verifiedStudent=null;
 const C=document.getElementById('course'),G=document.getElementById('group'),S=document.getElementById('student'),M=document.getElementById('manual'),STATUS=document.getElementById('idStatus');
-function state(ev){const w=WINDOWS[ev],n=new Date(),a=new Date(w.start+'T00:00:00'),b=new Date(w.end+'T23:59:59');if(n<a)return{cls:'future',txt:'Aún no abierta',canOpen:false};if(n>b)return{cls:'closed',txt:'Plazo cerrado',canOpen:false};return{cls:'open',txt:'● Evaluación activa',canOpen:true}}
+function state(ev){const w=WINDOWS[ev],n=new Date(),a=new Date(w.start+'T00:00:00+01:00'),b=new Date(w.end+'T23:59:59+01:00');if(n<a)return{cls:'future',txt:'Aún no abierta',canOpen:false};if(n>b)return ev===2?{cls:'closed',txt:'Fuera de plazo · −1 punto/día',canOpen:true}:{cls:'closed',txt:'Plazo cerrado',canOpen:false};return{cls:'open',txt:'● Evaluación activa',canOpen:true}}
 function activeEvaluation(){for(const ev of [1,2,3])if(state(ev).canOpen)return ev;return null}
 function groupsFor(c){return c==='2'?['2A','2B','2C']:c==='4'?['4A','4B','4C']:[]}
 function resetNames(){S.disabled=true;S.innerHTML='<option value="">Selecciona primero el grupo</option>';M.style.display='none';M.value=''}
@@ -89,7 +93,7 @@ S.onchange=()=>{pendingIdentity();identity=null;localStorage.removeItem(IDKEY);r
 M.onchange=()=>identify(M.value);
 function linkFor(t,st){if(t.id==='plan'&&(!efVerifiedAccount(verifiedStudent)||!identity))return '<a class="btn" href="4%C2%BAESO/plan-entrenamiento/?vista=previa">Ver plan y cuaderno →</a>';if(!efVerifiedAccount(verifiedStudent)||!identity)return'<span class="locked">Identifícate arriba para abrir la tarea.</span>';if(identity.course!==t.curso)return'<span class="locked">Tarea de otro curso.</span>';if(!st.canOpen)return`<span class="locked">${st.txt}</span>`;const q=new URLSearchParams({t:t.id,curso:identity.course,grupo:identity.group,alumno:identity.name});return`<a class="btn" href="ver-tarea.html?${q.toString()}">Abrir tarea →</a>`}
 function renderCourse(course,target){const root=document.getElementById(target);root.innerHTML='';[1,2,3].forEach(ev=>{const st=state(ev),w=WINDOWS[ev],tasks=TASKS.filter(t=>t.curso===course&&t.ev===ev);const block=document.createElement('div');block.className='eval';block.innerHTML=`<div class="evalhead"><div><h3>${ev}ª Evaluación</h3><div class="dates">${w.label}</div></div><span class="badge ${st.cls}">${st.txt}</span></div><div class="cards">${tasks.map(t=>`<div class="card"><div><b>Tarea ${t.slot}</b></div><h4>${t.titulo}</h4><p>${t.descripcion}</p><div class="crit">${t.cr}</div>${linkFor(t,st)}</div>`).join('')}</div>`;root.appendChild(block)})}
-function renderAll(){renderCourse('2','course2');renderCourse('4','course4');document.getElementById('box2').classList.toggle('inactive',!!identity&&identity.course!=='2');document.getElementById('box4').classList.toggle('inactive',!!identity&&identity.course!=='4');const ev=activeEvaluation();document.getElementById('notice').innerHTML=ev?`<span class="currentEval">Ahora está activa la ${ev}ª evaluación.</span> Las tareas de las demás evaluaciones permanecen bloqueadas aunque se conozca su enlace.`:'<b>No hay ninguna evaluación abierta en este momento.</b> Todas las tareas del alumnado están bloqueadas hasta el siguiente periodo.'}
+function renderAll(){renderCourse('2','course2');renderCourse('4','course4');document.getElementById('box2').classList.toggle('inactive',!!identity&&identity.course!=='2');document.getElementById('box4').classList.toggle('inactive',!!identity&&identity.course!=='4');const abiertas=[1,2,3].filter(ev=>state(ev).canOpen);document.getElementById('notice').innerHTML=abiertas.length?`<span class="currentEval">Evaluaciones disponibles: ${abiertas.map(ev=>ev+'ª').join(', ')}.</span> La segunda evaluación tiene como plazo el 1 de marzo de 2027; después se descuenta 1 punto por día de retraso.`:'<b>No hay ninguna evaluación abierta en este momento.</b> Todas las tareas del alumnado están bloqueadas hasta el siguiente periodo.'}
 async function restore(){try{const x=JSON.parse(localStorage.getItem(IDKEY)||'null');if(!x||!x.course||!x.group||!x.name||x.accountUid!==verifiedStudent?.uid){localStorage.removeItem(IDKEY);setGroups();renderAll();return}identity=x;C.value=x.course;setGroups();G.value=x.group;await fillStudents();const hasOption=[...S.options].some(o=>o.value===x.name||o.textContent===x.name);if(hasOption){S.value=x.name;M.style.display='none';M.value=''}else{S.value='__manual';M.style.display='block';M.value=x.name}STATUS.className='status ok';STATUS.innerHTML=`<b>✓ ${escapeHTML(x.name)}</b> · ${escapeHTML(x.group)} · ${escapeHTML(x.course)}.º ESO<br>Solo podrás abrir las tareas de la evaluación activa.`;renderAll();recordAccess(identity)}catch(e){renderAll()}}
 function recordAccess(who){recordEFActivity({...who}).catch(()=>{if(identity&&identity.name===who.name&&identity.group===who.group){STATUS.className='status';STATUS.textContent='Identificación guardada en este dispositivo, pero no se pudo registrar el acceso para el profesor. Comprueba la conexión y vuelve a entrar.'}})}
 const studentLogin=document.getElementById('googleStudent'),studentOut=document.getElementById('studentSignOut'),accountLabel=document.getElementById('studentAccount');
