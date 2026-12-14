@@ -14,8 +14,11 @@ function authorized(){if(firebase.auth().currentUser?.email?.toLowerCase()!==tea
 function group(){const g=$('group').value;if(!['2A','2B','2C'].includes(g))throw Error('Grupo no válido');return g}
 async function candidate(g,k){
  const p='actividad_ef/2026-2027/'+g+'/'+k;
- const [r,list,grade,...work]=await Promise.all([read(p),read('listas_grupos/'+g),read('calificaciones_criterios_ef/2026-2027/2ESO/'+g+'/'+slug(g)+'__'+slug(k)),...roots.map(root=>read(root+'/2026-2027/'+slug(g)+'_'+slug(k)))]);
- if(!r||!r.nombre||slug(r.nombre)!==slug(k))throw Error('El registro cambió o no tiene un nombre verificable.');
+ const r=await read(p);
+ if(!r||!r.nombre)throw Error('El registro cambió o no tiene un nombre verificable.');
+ const hex=Array.from(new TextEncoder().encode(r.nombre.trim())).map(b=>b.toString(16).padStart(2,'0')).join('');
+ if(k!==hex)throw Error('La clave no corresponde al nombre registrado.');
+ const [list,grade,...work]=await Promise.all([read('listas_grupos/'+g),read('calificaciones_criterios_ef/2026-2027/2ESO/'+g+'/'+slug(g)+'__'+slug(r.nombre)),...roots.map(root=>read(root+'/2026-2027/'+slug(g)+'_'+slug(r.nombre)))]);
  if(Object.values(list||{}).some(n=>typeof n==='string'&&slug(n)===slug(r.nombre)))throw Error('El nombre pertenece a la lista oficial.');
  if(grade||work.some(v=>v!==null))throw Error('Tiene trabajo o calificaciones; no se puede retirar desde aquí.');
  return r;
