@@ -1,0 +1,53 @@
+<!doctype html><html lang="es"><meta charset="utf-8"><title>Registros de acceso · EF</title><style>body{font:16px Arial;max-width:1100px;margin:30px auto;padding:16px}button,select{padding:10px;margin:5px}td,th{padding:10px;border:1px solid #ccc;text-align:left}table{border-collapse:collapse;width:100%}#msg{white-space:pre-wrap}small{display:block;color:#555}</style>
+<h1>Registros de acceso</h1><p>Retira accesos con nombres ajenos a la lista y sin trabajo ni calificaciones. El historial se conserva y puede restaurarse aquí.</p><a href="panel.html">Volver al panel</a>
+<p><button id="login">Entrar con Google</button><select id="group"><option>2A</option><option>2B</option><option selected>2C</option></select><button id="reload">Actualizar registros</button></p><p id="msg" role="status"></p><div id="rows"></div><h2>Registros retirados</h2><div id="archive"></div>
+<script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js"></script><script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-auth-compat.js"></script><script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-database-compat.js"></script>
+<script>
+firebase.initializeApp({apiKey:'AIzaSyCsPi1YtKxDyeVKTvx2y2z_b48qluqpJAU',authDomain:'tareas-alumnado2y4eso.firebaseapp.com',databaseURL:'https://tareas-alumnado2y4eso-default-rtdb.europe-west1.firebasedatabase.app',projectId:'tareas-alumnado2y4eso'});
+const db=firebase.database(),$=id=>document.getElementById(id),teacher='jorge.lanchas@triana.salesianos.edu';
+const slug=s=>String(s||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/g,'-');
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const roots=['nutricion_2eso','doms_2eso','mision_112_2eso','juego_limpio_2eso','inventa_deporte_2eso','core_2eso'];
+const read=async p=>(await db.ref(p).once('value')).val();
+let busy=false;
+function authorized(){if(firebase.auth().currentUser?.email?.toLowerCase()!==teacher)throw Error('Entra con la cuenta del profesor.')}
+function group(){const g=$('group').value;if(!['2A','2B','2C'].includes(g))throw Error('Grupo no válido');return g}
+async function candidate(g,k){
+ const p='actividad_ef/2026-2027/'+g+'/'+k;
+ const [r,list,grade,...work]=await Promise.all([read(p),read('listas_grupos/'+g),read('calificaciones_criterios_ef/2026-2027/2ESO/'+g+'/'+slug(g)+'__'+slug(k)),...roots.map(root=>read(root+'/2026-2027/'+slug(g)+'_'+slug(k)))]);
+ if(!r||!r.nombre||slug(r.nombre)!==slug(k))throw Error('El registro cambió o no tiene un nombre verificable.');
+ if(Object.values(list||{}).some(n=>typeof n==='string'&&slug(n)===slug(r.nombre)))throw Error('El nombre pertenece a la lista oficial.');
+ if(grade||work.some(v=>v!==null))throw Error('Tiene trabajo o calificaciones; no se puede retirar desde aquí.');
+ return r;
+}
+async function load(){
+ authorized();const g=group(),data=await read('actividad_ef/2026-2027/'+g)||{},list=await read('listas_grupos/'+g)||{};
+ const official=new Set(Object.values(list).filter(n=>typeof n==='string').map(slug));
+ const entries=Object.entries(data).filter(([k,v])=>k!=='_archivados'&&v?.nombre&&!official.has(slug(v.nombre)));
+ $('rows').innerHTML=entries.length?'<table><tr><th>Nombre registrado</th><th>Cuenta utilizada</th><th>Último acceso</th><th>Acción</th></tr>'+entries.map(([k,v])=>'<tr><td>'+esc(v.nombre)+'</td><td>'+esc(v.cuentaEmail||'Sin cuenta')+'</td><td>'+esc(v.ultimoAcceso?new Date(v.ultimoAcceso).toLocaleString('es-ES',{timeZone:'Europe/Madrid'}):'—')+'</td><td><button data-retire="'+esc(k)+'">Retirar '+esc(v.nombre)+'</button></td></tr>').join('')+'</table>':'<p>No hay accesos ajenos a la lista.</p>';
+ $('archive').innerHTML=Object.entries(data._archivados||{}).map(([k,v])=>'<p>'+esc(v.registro?.nombre||k)+' · '+esc(v.registro?.cuentaEmail||'Sin cuenta')+' <button data-restore="'+esc(k)+'">Restaurar '+esc(v.registro?.nombre||k)+'</button></p>').join('')||'<p>Ninguno.</p>';
+ $('rows').querySelectorAll('[data-retire]').forEach(b=>b.onclick=()=>act(async()=>{
+  const k=b.dataset.retire,r=await candidate(g,k),ref=db.ref('actividad_ef/2026-2027/'+g);
+  const expected=JSON.stringify(r);
+  const result=await ref.transaction(current=>{
+   if(!current||JSON.stringify(current[k])!==expected||current._archivados?.[k])return;
+   const next={...current,_archivados:{...(current._archivados||{}),[k]:{registro:r,retiradoEn:Date.now(),retiradoPor:teacher}}};delete next[k];return next;
+  },undefined,false);
+  if(!result.committed)throw Error('El acceso cambió. Actualiza y vuelve a comprobarlo.');
+  await load();$('msg').textContent='Registro «'+r.nombre+'» retirado. Historial conservado; puedes restaurarlo abajo.';
+ }));
+ $('archive').querySelectorAll('[data-restore]').forEach(b=>b.onclick=()=>act(async()=>{
+  const k=b.dataset.restore,ref=db.ref('actividad_ef/2026-2027/'+g);
+  const result=await ref.transaction(current=>{
+   if(!current?._archivados?.[k]?.registro||current[k])return;
+   current[k]=current._archivados[k].registro;delete current._archivados[k];return current;
+  },undefined,false);
+  if(!result.committed)throw Error('No se pudo restaurar: ya existe un acceso con ese nombre.');
+  await load();$('msg').textContent='Registro restaurado.';
+ }));
+}
+async function act(fn){if(busy)return;busy=true;try{authorized();await fn()}catch(e){$('msg').textContent='No se ha completado: '+e.message}finally{busy=false}}
+$('reload').onclick=()=>act(load);$('group').onchange=()=>act(load);
+$('login').onclick=()=>act(async()=>{await firebase.auth().signInWithPopup(new firebase.auth.GoogleAuthProvider());authorized();await load()});
+firebase.auth().onAuthStateChanged(u=>{if(u?.email?.toLowerCase()===teacher){$('login').hidden=true;act(load)}else $('msg').textContent='Acceso exclusivo del profesor.'});
+</script></html>
