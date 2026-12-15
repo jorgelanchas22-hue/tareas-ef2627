@@ -58,7 +58,7 @@ estrategia:{course:'4',ev:2,title:'4.º ESO · Estrategia Deportiva',url:'4ºESO
 arbitraje:{course:'4',ev:2,title:'4.º ESO · Arbitraje Deportivo',url:'4ºESO/eval2-tarea2-arbitraje/',cr:['4.3.1','4.3.3']},
 reto:{course:'4',ev:3,title:'4.º ESO · Reto Motriz',url:'4ºESO/eval3-tarea1-reto-motriz/entrada.html',cr:['4.2.1','4.2.3']},
 gymkhana:{course:'4',ev:3,title:'4.º ESO · Gymkhana de Orientación',url:'4ºESO/eval3-tarea1-gymkhana-orientacion/entrada.html',cr:['4.5.2','4.2.1']}}
-function evOpen(ev){const w=WINDOWS[ev],n=new Date(),a=new Date(w.start+'T00:00:00'+(ev===2?'+01:00':'')),b=new Date(w.end+'T23:59:59'+(ev===2?'+01:00':''));return n>=a&&(ev===2||n<=b)}
+function evOpen(ev){if(ev===1&&new Date()>=new Date('2026-12-15T00:00:00+01:00')&&new Date()<=new Date('2027-03-01T23:59:59+01:00'))return true;const w=WINDOWS[ev],n=new Date(),a=new Date(w.start+'T00:00:00'+(ev===2?'+01:00':'')),b=new Date(w.end+'T23:59:59'+(ev===2?'+01:00':''));return n>=a&&(ev===2||n<=b)}
 const p=new URLSearchParams(location.search),k=p.get('t')||'',x=T[k],curso=p.get('curso')||'',grupo=p.get('grupo')||'',alumno=p.get('alumno')||'';
 function deny(msg){document.getElementById('criteria').style.display='none';document.getElementById('frame').style.display='none';const b=document.getElementById('blocked');b.style.display='block';b.innerHTML=`<h2>Acceso bloqueado</h2><p><b>${msg}</b></p><p>Vuelve al panel central e identifícate. Solo se puede trabajar en las tareas de la evaluación activa.</p>`}
 async function openVerifiedTask(){const account=await efAccountReady();if(!efVerifiedAccount(account)){deny('Inicia sesión con Google desde el panel central.');return;}
@@ -68,6 +68,7 @@ if(!seleccion || seleccion.accountUid!==account.uid || seleccion.course!==curso 
 if(!x){deny('La tarea solicitada no existe.')}else{
  title.textContent=x.title;document.title=x.title;crit.innerHTML=x.cr.map(c=>`<div class="c"><b>EFI.${c}</b>${C[c]}</div>`).join('');
  studentBar.textContent=alumno&&grupo?`Alumno/a: ${alumno} · ${grupo}`:'Alumno no identificado';
+ if(x.ev===1)studentBar.textContent+=' · Recuperación de pendientes de la primera evaluación: entrega durante la segunda, hasta el 1 de marzo de 2027, 23:59.';
  if(x.ev===2)studentBar.textContent+=' · Entrega hasta el 1 de marzo de 2027, 23:59 (hora peninsular). Desde el 2 de marzo: −1 punto por día de retraso.';
  if(!curso||!grupo||!alumno)deny('Falta la identificación del alumno.');
  else if(curso!==x.course)deny('Esta tarea no pertenece al curso seleccionado.');
