@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Atlas II · Escuela de Entrenadores</title>
+<meta name="claude:search" content="Banco interactivo de ejercicios de baloncesto para Educación Física. Cada ficha muestra la pista vista desde arriba con jugadores, pases, botes, bloqueos y lanzamientos animados paso a paso, con controles de velocidad y trayectorias. Incluye buscador y filtros por categoría, dificultad y número de jugadores.">
+<link rel="stylesheet" href="css/atlas2.css?v=20261217">
+</head>
+<body>
+<div class="wrap">
+  <header class="mast">
+    <div>
+      <div class="eyebrow">4.º ESO · 2.ª evaluación · Trabajo en grupo</div>
+      <h1>Atlas II<br>Escuela de Entrenadores</h1>
+      <div class="sub">Educación Física · Salesianos San Pedro · Curso 2026-2027</div>
+    </div>
+    <a class="volver" href="../../" target="_top">← Panel de tareas</a>
+  </header>
+  <nav class="tabs" aria-label="Secciones del Atlas II">
+    <button type="button" data-v="banco" aria-selected="true">Banco de ejercicios</button>
+    <button type="button" data-v="pizarra" aria-selected="false">Pizarra táctica<span class="prox">Próximamente</span></button>
+    <button type="button" data-v="grupo" aria-selected="false">Mi grupo<span class="prox">Próximamente</span></button>
+    <button type="button" data-v="sesion" aria-selected="false">Planificador<span class="prox">Próximamente</span></button>
+  </nav>
+  <main id="app" tabindex="-1"></main>
+</div>
+<noscript><p style="padding:20px">El Atlas II necesita JavaScript activado.</p></noscript>
+<script src="js/pistas.js?v=20261217"></script>
+<script src="js/motor.js?v=20261217"></script>
+<script src="data/baloncesto.js?v=20261217"></script>
+<script src="js/app.js?v=20261217"></script>
+</body>
+</html>
